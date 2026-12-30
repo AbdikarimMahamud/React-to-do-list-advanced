@@ -1,12 +1,13 @@
 
 import './App.css'
+import TodoList from './To-do-list'
 
 function App() {
  
 
   return (
     <>
-    
+    <TodoList/>
     </>
   )
 }
