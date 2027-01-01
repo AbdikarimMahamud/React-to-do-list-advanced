@@ -1,29 +1,56 @@
 import React,{useEffect} from 'react'
+import {initializeApp} from 'firebase/app'
+import{ref,push,remove,getDatabase, onValue} from 'firebase/database'
 
+const userSettings={
+  databaseURL:"https://mytasks-74806-default-rtdb.europe-west1.firebasedatabase.app/"
+}
+
+const app=initializeApp(userSettings)
+const database=getDatabase(app)
+const rootRef=ref(database)
+const myTaskDb=ref(database,'myTaskDb')
 
 const TodoList = () => {
 
 const Storage_key='taskArchive'
 
-const [tasks,setTasks]=React.useState(()=>{
-try{
-    const saved=localStorage.getItem(Storage_key)
-    return saved? JSON.parse(saved):[]
-}
+const [tasks,setTasks]=React.useState([])
 
-catch(error){
-console.log(`An error occurred here is moe info:${error}`)
-return []
-}
-})
+
+
 
 useEffect(() => {
+  
   try {
-    localStorage.setItem(Storage_key, JSON.stringify(tasks));
+    onValue(myTaskDb,(snapshot)=>{
+      if(!snapshot.exists()){
+        return setTasks([])
+      }
+    else{
+     const data=snapshot
+     if(data){
+      const ArchivedData=data.val()
+      const formattedData=Object.entries(ArchivedData).map(dataItem=>{
+        return({
+          id:dataItem[0],
+          content:dataItem[1]
+        })
+      })
+      setTasks([...formattedData])
+      
+      
+     }}
+
+     
+      
+  })
+    
   } catch (error) {
-    console.log(`local storage failed ${error}`);
+   console.log(`server-side-error${error}`)
   }
-}, [tasks]);
+
+}, []);
 
 const [newTask,setNewTask]=React.useState('')
 
@@ -32,37 +59,55 @@ function handleInputChange(event){
 }
 
 function addTask(){
-  if(newTask){
-    setTasks(prevTasks=>prevTasks?[...prevTasks,newTask]:[newTask])
+  if(newTask.length){
+   push(myTaskDb,newTask)
     setNewTask('')
-  }
-}
-
-function removeTask(taskindex){
- setTasks(prevTasks=>prevTasks.filter((task,index)=>taskindex!==index))
-}
-
-function moveTaskUP(index){
     
-    if(index>0){
-     const updatedTasks=[...tasks];
-     [updatedTasks[index-1],updatedTasks[index]]=[updatedTasks[index],updatedTasks[index-1]]
-     setTasks(updatedTasks)
-    }
-
-
-}
-
-function moveTaskDown(index) {
-  if (index >= 0 && index < tasks.length - 1) {
-    const updatedList = [...tasks];
-    [updatedList[index], updatedList[index + 1]] = [
-      updatedList[index + 1],
-      updatedList[index],
-    ];
-    setTasks(updatedList);
   }
 }
+
+async function removeTask(taskId){
+  try{
+ await remove(ref(database,`myTaskDb/${taskId}`))
+  }
+
+  catch(error){
+    console.log(error)
+  }
+}
+
+function moveTaskUP(taskindex){
+    
+  const currentIndex=tasks.findIndex(task=>task.id===taskindex)
+
+  if(currentIndex<=0){
+    return
+  }
+const updateTasks=[...tasks];
+[updateTasks[currentIndex],updateTasks[currentIndex-1]]=[updateTasks[currentIndex-1],updateTasks[currentIndex]];
+setTasks(updateTasks);
+  
+   
+
+
+}
+
+function moveTaskDown(taskindex) {
+const currentIndex=tasks.findIndex(task=>task.id===taskindex);
+if(currentIndex===tasks.length-1||currentIndex===-1){
+return
+}
+  const updateTasks=[...tasks];
+  [updateTasks[currentIndex],updateTasks[currentIndex+1]]=[updateTasks[currentIndex+1],updateTasks[currentIndex]];
+  setTasks(updateTasks)
+
+
+
+}
+
+useEffect(()=>{
+  console.log(tasks)
+},[tasks])
   return (
     <div className='todolist flex flex-col content-center items-center pt-10 mx-auto'>
          <h1 className='text-start -ml-10 text-2xl mb-2 font-extrabold text-purple-600'>To-do-list</h1>
@@ -72,17 +117,17 @@ function moveTaskDown(index) {
 
          </div>
        <ol className="list-decimal list-inside mt-10 flex flex-col gap-2">
-  {tasks.map((task, index) => (
+  {tasks.map((task) => (
     <li
-      key={index}
+      key={task.id}
       className="w-max min-w-65 bg-purple-700 p-2.5 font-serif font-semibold text-amber-50 marker:font-bold marker:text-amber-300"
     >
       <span className="inline-flex w-[calc(100%-1.5rem)] items-center justify-between gap-4">
-        <span>{task}</span>
+        <span>{task.content}</span>
         <div className="buttons flex gap-2">
-          <button className="delete-btn border-2 p-1" onClick={()=>removeTask(index)}>Delete</button>
-          <button onClick={()=>moveTaskUP(index)} className="border-2">👆</button>
-          <button className="border-2" onClick={()=>moveTaskDown(index)}>👇</button>
+          <button className="delete-btn border-2 p-1" onClick={()=>removeTask(task.id)}>Delete</button>
+          <button onClick={()=>moveTaskUP(task.id)} className="border-2">👆</button>
+          <button className="border-2" onClick={()=>moveTaskDown(task.id)}>👇</button>
         </div>
       </span>
     </li>
